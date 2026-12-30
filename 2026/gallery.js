@@ -1,7 +1,8 @@
 const palette=[["#283141","#3B5D85","#575D69","#69758C","#7B8796","#9B9DA3","#C1BDC1","#D7D2D3"],["#2A1F2A","#4D384B","#5B4753","#97666A","#9A7D83","#AE9BA0","#C4BFC9","#CBAEAF"],["#202222","#453D43","#605C5F","#807984","#916F6B","#A79FA0","#D5BBB3","#DCDAD6"],["#53362B","#5F5C66","#727489","#A15F5D","#B38084","#BE6564","#D3B8B8","#DAA19F"],["#2A2523","#53564E","#6F9C93","#887968","#A18B76","#A9A298","#D6C0AC","#E1DEDD"],["#3C2930","#6B535D","#8F6B72","#8F797F","#967985","#AD9CA1","#CBB3B3","#D8D6DB"],["#1F1D22","#4D3335","#5D5D64","#777A84","#8D6B65","#9E999F","#C4B7B8","#DAD5DA"],["#272127","#473846","#635661","#8C7078","#907392","#A89CA1","#CEB5B8","#E0D8D4"],["#2C2625","#493D38","#665A58","#847C83","#89766D","#9C8778","#A49BA0","#C1B6B4"],["#272423","#4F3D35","#605650","#906B57","#A28C76","#B0ABA4","#C5BDB4","#CCCED0"],["#232733","#5A5C67","#6E758E","#7A85A3","#908273","#9B9BA6","#BEBBBD","#E4E5E8"],["#3D2E2F","#BC433B","#CA3427","#CE897A","#D4625C","#DAA0A6","#DBB4BB","#F2E0E6"],["#201E1E","#3D3C40","#636161","#677888","#758998","#8D796F","#969597","#D2D1D3"],["#161617","#3C3E43","#555657","#797B83","#7F8188","#9D9FA3","#BDBDC1","#C9C9CA"]]
 const $=s=>document.getElementById(s),num=i=>String(i+1).padStart(2,'0')
-const names=['Blue Hour','Camellia','Porcelain','Bloom','Jade','Rose Garden','Silver Edge','Violet','Dorohedoro I','Dorohedoro II','Dorohedoro III','Dorohedoro IV','Two Sailors','Night Watch']
-const tones=palette.map((p,i)=>p[[1,3,6,5,2,2,0,4,5,1,3,2,4,1][i]])
+palette.push(['#221F1E','#433D3D','#615C59','#8B776F','#A08779','#A8A39D','#D7BCAB','#E6DBD0'])
+const names=['Blue Hour','Camellia','Porcelain','Bloom','Jade','Rose Garden','Silver Edge','Violet','Dorohedoro I','Dorohedoro II','Dorohedoro III','Dorohedoro IV','Two Sailors','Night Watch','EVA']
+const tones=palette.map((p,i)=>p[[1,3,6,5,2,2,0,4,5,1,3,2,4,1,5][i]])
 const wall=$('wall'),detail=$('detail'),stage=$('stage'),big=$('big'),params=new URLSearchParams(location.search)
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches
 let mode='grid',order=names.map((n,i)=>i),chosen=[],selecting=false,current=0,timer,timeout,topZ=1
@@ -22,7 +23,7 @@ const cards=names.map((name,i)=>{
 })
 function clamp(x,a,b){return Math.min(b,Math.max(a,x))}
 // Group by the painted subject rather than the backdrop: charcoal, blue, violet, rose, vermilion and earth.
-const toneSequence=[6,13,4,12,0,10,7,5,1,3,11,2,8,9]
+const toneSequence=[6,13,4,12,0,10,7,5,1,3,11,2,14,8,9]
 function byTone(list){
  const selected=new Set(list)
  return toneSequence.filter(id=>selected.has(id))
@@ -30,7 +31,7 @@ function byTone(list){
 function layout(m){
  palettePrint.hidden=m!=='colors'||selecting
  mode=m;const W=wall.clientWidth,H=wall.clientHeight,phone=W<700,g=phone?4:7
- const rows=m==='colors'?(phone?[7,7]:[14]):phone?[3,3,3,3,2]:[5,5,4]
+ const rows=m==='colors'?(phone?[8,7]:[15]):phone?[3,3,3,3,3]:[5,5,5]
  const sorted=m==='colors'?byTone(names.map((_,i)=>i)):order
  let k=0
  rows.forEach((count,r)=>{
@@ -38,7 +39,7 @@ function layout(m){
  for(let c=0;c<count;c++){
  const i=sorted[k++],el=cards[i],loose=m==='scatter',sw=m==='colors'
  let x=c*(w+g),y=r*(h+g),ww=w,hh=h
- if(!phone&&r===2&&!sw){const widths=[.2,.2,.4,.2];ww=widths[c]*(W+g)-g;x=widths.slice(0,c).reduce((a,b)=>a+b,0)*(W+g)}
+ if(!phone&&r===2&&!sw&&i!==undefined&&sorted[12]===12){const widths=[.17,.17,.32,.17,.17];ww=widths[c]*(W+g)-g;x=widths.slice(0,c).reduce((a,b)=>a+b,0)*(W+g)}
  if(loose){ww=Math.min(ww*1.04,h*.92);hh=h*.99;x+=(w-ww)/2+(Math.random()-.5)*w*.25;y+=(Math.random()-.5)*h*.23}
  Object.assign(el.style,{width:ww+'px',height:hh+'px',transform:'translate('+x+'px,'+y+'px) rotate('+(loose?Math.random()*20-10:0)+'deg)',touchAction:loose?'none':'manipulation',zIndex:'',border:loose?'4px solid #fff':'none'})
  el.classList.toggle('swatch',sw);el.lastChild.textContent=num(i)+(sw?'   '+tones[i]:'')
@@ -46,7 +47,7 @@ function layout(m){
  for(let key of ['grid','scatter','colors'])$(key).classList.toggle('active',key===m)
 }
 for(let m of ['grid','scatter','colors'])$(m).onclick=()=>{layout(m);if(m!=='grid')message(m==='colors'?'点击色块查看对应作品':'拖动照片自由排列，轻点放大')}
-const shuffleWall=()=>{for(let j=13;j>0;j--){let k=Math.floor(Math.random()*(j+1));[order[k],order[j]]=[order[j],order[k]]}layout(mode==='colors'?'grid':mode)}
+const shuffleWall=()=>{for(let j=order.length-1;j>0;j--){let k=Math.floor(Math.random()*(j+1));[order[k],order[j]]=[order[j],order[k]]}layout(mode==='colors'?'grid':mode)}
 const sortMenu=document.createElement('select')
 sortMenu.setAttribute('aria-label','作品墙排序')
 sortMenu.innerHTML='<option disabled value="">排序</option><option value="color">按色系</option><option value="reverse">倒序</option><option value="mix">随机重排</option><option value="reset">恢复原序</option>'
@@ -75,21 +76,21 @@ sortMenu.onchange=()=>{
 window.onresize=()=>layout(mode)
 function update(){
  cards.forEach((el,i)=>{el.classList.toggle('chosen',chosen.includes(i));el.dataset.order=chosen.indexOf(i)+1})
- $('make').textContent='生成海报 · '+chosen.length+'/14';$('make').disabled=!chosen.length||rendering
+ $('make').textContent='生成海报 · '+chosen.length+'/'+names.length;$('make').disabled=!chosen.length||rendering
  $('add').textContent=chosen.includes(current)?'已选 ✓':'+ 选片';$('pick').textContent='选片'+(chosen.length?' '+chosen.length:'')
 }
 function toggle(i){if(chosen.includes(i))chosen=chosen.filter(x=>x!==i);else chosen.push(i);update()}
-function choose(v){selecting=v;$('tools').hidden=v;$('chooser').hidden=!v;if(v){layout('grid');message('选 1–14 张，预览时可调整顺序')}update()}
+function choose(v){selecting=v;$('tools').hidden=v;$('chooser').hidden=!v;if(v){layout('grid');message('选 1–15 张，预览时可调整顺序')}update()}
 $('pick').onclick=()=>choose(true);$('cancel').onclick=()=>choose(false);$('clear').onclick=()=>{chosen=[];update()}
 let scale=1,dx=0,dy=0,points=new Map(),start,dist
 function zoom(s=1,x=0,y=0){scale=clamp(s,1,5);dx=clamp(x,-stage.clientWidth*(scale-1)/2,stage.clientWidth*(scale-1)/2);dy=clamp(y,-stage.clientHeight*(scale-1)/2,stage.clientHeight*(scale-1)/2);big.style.transform='translate('+dx+'px,'+dy+'px) scale('+scale+')'}
 function show(i){
- current=(i+14)%14;i=current
+ current=(i+names.length)%names.length;i=current
  const entering=!detail.open;if(entering)detail.showModal()
  zoom();big.src=num(i)+'.webp';big.alt=names[i]
  if(!reduce){const a=cards[i].getBoundingClientRect(),b=stage.getBoundingClientRect()
  big.animate([entering?{transform:'translate('+(a.left+a.width/2-b.width/2)+'px,'+(a.top+a.height/2-b.height/2)+'px) scale('+a.height/b.height+')',opacity:.35}:{opacity:.2},{opacity:1,transform:'none'}],{duration:entering?420:260,easing:'ease-out'})}
- $('number').textContent=num(i)+' / 14';$('title').textContent=names[i]
+ $('number').textContent=num(i)+' / '+names.length;$('title').textContent=names[i]
  $('strip').replaceChildren(...[0,2,4,5,7].map(n=>{let b=document.createElement('button'),color=palette[i][n];b.style.background=color;b.title='相近色作品 '+color;b.setAttribute('aria-label',b.title);b.onclick=()=>{stop();const rgb=c=>c.slice(1).match(/../g).map(x=>parseInt(x,16)),diff=c=>rgb(c).reduce((s,x,j)=>s+(x-rgb(color)[j])**2,0);show(tones.map((c,j)=>j).filter(j=>j!==i).sort((a,b)=>diff(tones[a])-diff(tones[b]))[0])};return b}))
  update()
 }
@@ -223,14 +224,14 @@ function drawCell(ctx,im,j,ids,boxes,H){
  ctx.drawImage(im,x+(w-im.width*s)/2,y+(h-im.height*s)/2,im.width*s,im.height*s)
  }else{
  const s=Math.max(w/im.width,h/im.height),sw=w/s,sh=h/s
- const focusY=[.18,.19,.21,.23,.28,.35,.2,.21,.19,.16,.25,.35,.45,.25][id]
+ const focusY=[.18,.19,.21,.23,.28,.35,.2,.21,.19,.16,.25,.35,.45,.25,.23][id]
  const sy=clamp(im.height*focusY-sh*.29,0,Math.max(0,im.height-sh))
  ctx.drawImage(im,(im.width-sw)*(id===12?.79:.5),sy,sw,sh,x,y,w,h)
  }
  ctx.fillStyle=tones[id];ctx.fillRect(50+j*1340/ids.length,H-166,Math.ceil(1340/ids.length),20)
 }
 
-const hdSource=i=>num(i)+"-hd.jpg"
+const hdSource=i=>names[i]==="EVA"?"EVA.jpg":num(i)+"-hd.jpg"
 const fields=['heading','credit','caption','site']
 const limits=[30,32,100,48]
 const overrides=fields.map((key,i)=>params.has(key)?params.get(key).replace(/[\r\n\t]/g,' ').slice(0,limits[i]):null)
@@ -422,5 +423,5 @@ function enter(){
 }
 $('fish').onclick=enter
 layout('grid');update()
-const incoming=[...new Set((params.get('pick')||'').split(',').filter(t=>/^(0[1-9]|1[0-4])$/.test(t)).map(t=>Number(t)-1))]
+const incoming=[...new Set((params.get('pick')||'').split(',').filter(t=>/^(0[1-9]|1[0-5])$/.test(t)).map(t=>Number(t)-1))]
 if(incoming.length){chosen=incoming;$('entry').hidden=true;choose(true);poster()}else if(params.has('enter')){$('entry').hidden=true;enter()}
