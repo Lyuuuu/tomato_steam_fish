@@ -114,6 +114,8 @@ body{overflow-x:hidden}#wall{isolation:isolate}
 .options{display:flex;align-items:center;gap:6px;justify-content:space-between;margin:8px 0}
 .options label{display:flex;align-items:center;gap:6px;font-size:12px;color:#ccc;white-space:nowrap}
 .options select{font:14px sans-serif;background:#29292c;color:white;border:1px solid #ffffff25;border-radius:10px;padding:9px;max-width:32vw}
+#printTools .stripOption{justify-content:flex-end;margin:0 0 8px}
+#showStrip{width:17px;height:17px;accent-color:#ff856f;margin:0}
 #sorting{border:1px solid #ffffff29;border-radius:15px;background:#222225;text-align:left;padding:0 14px}
 #sorting summary{cursor:pointer;padding:11px 0}
 #sorting button{padding:6px}
@@ -174,6 +176,7 @@ const formatOptions=['竖版','方形','横版'].map((name,j)=>{
 }).join('')
 let ratio=Object.hasOwn(formats,params.get('ratio'))?params.get('ratio'):'4:5'
 let styleMode=['auto','hero','fit','palette'].includes(params.get('layout'))?params.get('layout'):'auto'
+let showStrip=params.get('strip')!=='0'
 let rendering=false,revision=0
 // Choose rows to minimize cropping while maintaining the user's order.
 function arrange(aspects,x,y,w,h){
@@ -226,7 +229,7 @@ function paintGrid(canvas,ids,imgs){
  const [W,H]=dimensions(ratio),ctx=canvas.getContext('2d')
  canvas.width=W;canvas.height=H
  ctx.fillStyle='#f7f4ee';ctx.fillRect(0,0,W,H)
- const boxes=boxesFor(imgs.map(im=>im.width/im.height),W,H,styleMode)
+ const boxes=boxesFor(imgs.map(im=>im.naturalWidth/im.naturalHeight),W,H,styleMode)
  imgs.forEach((im,j)=>drawCell(ctx,im,j,ids,boxes,W,H))
 }
 function drawCell(ctx,im,j,ids,boxes,W,H){
@@ -236,16 +239,22 @@ function drawCell(ctx,im,j,ids,boxes,W,H){
  const size=Math.min(32,w/7,h/5)
  ctx.fillStyle='white';ctx.font='bold '+size+'px monospace';ctx.fillText(num(id),x+16,y+size+12)
  ctx.font=size+'px monospace';ctx.fillText(tones[id],x+16,y+h-18,w-32)
- }else if(styleMode==='fit'||(ids.length===1&&W>H&&im.width<im.height)){
- const s=Math.min(w/im.width,h/im.height)
- ctx.fillStyle='#eae7e1';ctx.fillRect(x,y,w,h)
- ctx.drawImage(im,x+(w-im.width*s)/2,y+(h-im.height*s)/2,im.width*s,im.height*s)
  }else{
- const s=Math.max(w/im.width,h/im.height),sw=w/s,sh=h/s
+ // One uniform transform. Only the clipping window changes with the frame.
+ const iw=im.naturalWidth,ih=im.naturalHeight
+ const fit=styleMode==='fit'||(ids.length===1&&W>H&&iw<ih)
+ const scale=(fit?Math.min:Math.max)(w/iw,h/ih)
  const focusY=[.18,.19,.21,.23,.28,.35,.2,.21,.19,.16,.25,.35,.45,.25,.23][id]
- const sy=clamp(im.height*focusY-sh*.29,0,Math.max(0,im.height-sh))
- ctx.drawImage(im,(im.width-sw)*(id===12?.79:.5),sy,sw,sh,x,y,w,h)
+ const dx=(w-iw*scale)*(fit||id!==12?.5:.79)
+ const dy=fit?(h-ih*scale)/2:-clamp(ih*scale*focusY-h*.29,0,Math.max(0,ih*scale-h))
+ ctx.save()
+ ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
+ if(fit){ctx.fillStyle='#eae7e1';ctx.fillRect(x,y,w,h)}
+ ctx.translate(x+dx,y+dy);ctx.scale(scale,scale)
+ ctx.drawImage(im,0,0)
+ ctx.restore()
  }
+ if(!showStrip)return
  ctx.fillStyle=tones[id];ctx.fillRect(50+j*(W-100)/ids.length,H-166,Math.ceil((W-100)/ids.length),20)
 }
 
@@ -254,7 +263,7 @@ const fields=['heading','credit','caption','site']
 const limits=[30,32,100,48]
 const overrides=fields.map((key,i)=>params.has(key)?params.get(key).replace(/[\r\n\t]/g,' ').slice(0,limits[i]):null)
 function shareUrl(){
- const q=new URLSearchParams();if(ratio!=='4:5')q.set('ratio',ratio);if(styleMode!=='auto')q.set('layout',styleMode)
+ const q=new URLSearchParams();if(!showStrip)q.set('strip','0');if(ratio!=='4:5')q.set('ratio',ratio);if(styleMode!=='auto')q.set('layout',styleMode)
  fields.forEach((key,i)=>{if(overrides[i]!==null)q.set(key,overrides[i])})
  return location.href.split(/[?#]/)[0]+'?pick='+chosen.map(num).join(',')+(q.size?'&'+q:'')
 }
@@ -268,7 +277,7 @@ function editPoster(canvas,ids,imgs){
  css.textContent=`
  #poster{padding-top:calc(40px + env(safe-area-inset-top));padding-bottom:calc(16px + env(safe-area-inset-bottom))}
  #poster #back{top:calc(3px + env(safe-area-inset-top));right:8px;height:36px;width:36px}
- #poster #result{max-height:46svh;margin:4px auto 12px}
+ #poster #result{width:auto;height:auto;object-fit:contain;max-height:46svh;margin:4px auto 12px}
  #poster:has(details[open]) #result{max-height:30svh}
  #lettering{max-width:520px;margin:0 auto 10px;border:1px solid #ffffff29;border-radius:15px;text-align:left;background:#222225}
  #lettering summary{cursor:pointer;padding:12px 16px;font-weight:500}
@@ -288,7 +297,7 @@ function editPoster(canvas,ids,imgs){
  $('result').after(panel)
  const tools=document.createElement('div')
  tools.id='printTools'
- tools.innerHTML='<div class="options"><label>比例 <select id="ratioChoice">'+formatOptions+'</select></label><label>版式 <select id="layoutChoice"><option value="auto">自动拼排</option><option value="hero">首图突出</option><option value="fit">完整显示</option><option value="palette">色卡海报</option></select></label></div><details id="sorting"><summary>调整顺序</summary><div class="options"><button id="toneSort">按色系</button><span id="toneBar"></span><button id="undoSort">恢复原序</button></div><div id="thumbs"></div><div class="options"><button id="earlier">← 前移</button><button id="reverse">倒序</button><button id="later">后移 →</button></div></details><div class="options"><label>输出 <select id="resolution"><option value="0">高清</option><option value="1">超清</option></select></label><label>格式 <select id="format"><option>JPG</option><option>PNG</option></select></label></div>'
+ tools.innerHTML='<div class="options"><label>比例 <select id="ratioChoice">'+formatOptions+'</select></label><label>版式 <select id="layoutChoice"><option value="auto">自动拼排</option><option value="hero">首图突出</option><option value="fit">完整显示</option><option value="palette">色卡海报</option></select></label></div><div class="options stripOption"><label><input type="checkbox" id="showStrip">显示底部色条</label></div><details id="sorting"><summary>调整顺序</summary><div class="options"><button id="toneSort">按色系</button><span id="toneBar"></span><button id="undoSort">恢复原序</button></div><div id="thumbs"></div><div class="options"><button id="earlier">← 前移</button><button id="reverse">倒序</button><button id="later">后移 →</button></div></details><div class="options"><label>输出 <select id="resolution"><option value="0">高清</option><option value="1">超清</option></select></label><label>格式 <select id="format"><option>JPG</option><option>PNG</option></select></label></div>'
  $('lettering').before(tools)
 
  ;['页眉 · 标题','页眉 · 署名','页脚 · 作品编号','页脚 · 网址'].forEach((label,i)=>{
@@ -343,6 +352,8 @@ function editPoster(canvas,ids,imgs){
  }
  $('earlier').onclick=()=>move(-1);$('later').onclick=()=>move(1)
  $('reverse').onclick=()=>{ids.reverse();imgs.reverse();active=ids.length-1-active;rebuild();refresh()}
+ $('showStrip').checked=showStrip
+ $('showStrip').onchange=e=>{showStrip=e.target.checked;refresh()}
  $('ratioChoice').onchange=e=>{ratio=e.target.value;refresh()}
  layoutChoice.onchange=e=>{styleMode=e.target.value;defaults[0]=styleMode==='palette'?'2026 in Colors':'My Selection';if(overrides[0]===null)inputs[0].value=defaults[0];refresh()}
  rebuild()
@@ -373,7 +384,7 @@ function editPoster(canvas,ids,imgs){
  if(!c)throw Error()
  c.scale(factor,factor);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high'
  c.fillStyle='#f7f4ee';c.fillRect(0,0,W,H)
- const boxes=boxesFor(imgs.map(im=>im.width/im.height),W,H,styleMode)
+ const boxes=boxesFor(imgs.map(im=>im.naturalWidth/im.naturalHeight),W,H,styleMode)
  for(let j=0;j<ids.length;j++){
  if(epoch!==rev)return
  note.textContent='正在绘制 '+(j+1)+' / '+ids.length
