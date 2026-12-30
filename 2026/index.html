@@ -34,6 +34,20 @@ dialog::backdrop{background:#101011}#stage{height:calc(100% - 103px - env(safe-a
 #poster p{color:#bbb}#poster .pill{margin:4px}
 @media(max-width:700px){nav button,nav a{padding:12px clamp(7px,2.6vw,14px);font-size:12px}#wall{min-height:560px;height:calc(100svh - 100px - env(safe-area-inset-bottom))}#fish{width:180vw;justify-self:center}#entry{grid-template-columns:100%}.tile em{font-size:10px}#title{font-size:18px}.arrow{display:none}#caption{padding:12px 10px;gap:5px}#caption .pill{padding:10px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#framer{width:min(94vw,500px);height:auto;max-height:94dvh;margin:auto;border-radius:20px;padding:16px;background:#222225;overflow:auto;text-align:center}
+#framer::backdrop{background:#080809df}
+#framer header,#framer section,#framer footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#framer button{padding:11px 12px}
+#framer footer button{background:#353539;border-radius:12px;flex:1;padding:12px 2px}
+#frameStage{height:min(48dvh,490px);margin-top:14px;background:#131315;display:flex;align-items:center;justify-content:center;border-radius:8px}
+#frameCanvas{flex:none;max-width:100%;max-height:min(48dvh,490px);touch-action:none;cursor:grab;box-shadow:0 0 0 1px #ffffff60}
+#frameCanvas:active{cursor:grabbing}
+#framer p{color:#c2bfbd;font-size:12px}
+#framer section{margin:8px 0 14px}
+#frameZoom{min-width:0;flex:1;height:32px;accent-color:#ff745c}
+#framePercent{width:44px;font-variant-numeric:tabular-nums}
+#frameOpen{margin-right:auto;padding:8px 10px;border-radius:9px;color:#ff907b;background:#ff745c14}
+#result.editable{cursor:zoom-in}
 </style></head>
 <body>
 <section id="entry"><button id="fish"><i></i><span>SELECTED WORKS / 2026<b>点击番茄，进入展览 ↓</b></span></button></section>
@@ -45,4 +59,11 @@ dialog::backdrop{background:#101011}#stage{height:calc(100% - 103px - env(safe-a
 <button class="arrow" id="prev" aria-label="上一件">‹</button><button class="arrow" id="next" aria-label="下一件">›</button>
 <div id="caption"><div><small id="number"></small><div id="title"></div></div><div id="strip"></div><button id="add" class="pill"></button><button id="pause" class="pill" hidden>暂停</button></div></dialog>
 <dialog id="poster"><button id="back" class="close" aria-label="关闭">×</button><img id="result" alt="我的选片海报"><a id="save" class="pill" download="tomatofish-2026.jpg">保存海报</a><button id="copy" class="pill red">复制选片链接</button><p id="note">也可以长按图片保存</p></dialog>
-<script src="gallery.js?v=18"></script></body></html>
+<dialog id="framer" aria-labelledby="frameTitle">
+ <header><button id="frameCancel">取消</button><strong id="frameTitle">单图微调</strong><button id="frameDone" class="pill red">完成</button></header>
+ <div id="frameStage"><canvas id="frameCanvas" tabindex="0" aria-label="拖动图片或用方向键调整位置"></canvas></div>
+ <p>拖动图片调整位置 · 缩小可留白</p>
+ <section><label for="frameZoom">缩放</label><input type="range" step="0.001" max="2.5" id="frameZoom"><output id="framePercent"></output></section>
+ <footer><button id="frameFit">完整显示</button><button id="frameFill">铺满画框</button><button id="frameReset">恢复默认</button></footer>
+</dialog>
+<script src="gallery.js?v=19"></script></body></html>

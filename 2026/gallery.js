@@ -226,6 +226,78 @@ function boxesFor(aspects,W,H,layout){
  let large=Math.round(h*(n<4?.59:n<8?.46:.35))
  return [[50,190,w,large],...arrange(aspects.slice(1),50,202+large,w,h-large-12)]
 }
+// Store the focal point in image coordinates. Zoom is relative to cover, 0 means contain.
+const crops=new Map()
+for(const item of (params.get('crop')||'').split('~').slice(0,names.length)){
+ if(!/^\d{2}:\d{1,4}:\d{1,4}:\d{1,4}$/.test(item))continue
+ const [n,z,x,y]=item.split(':').map(Number)
+ if(n>=1&&n<=names.length&&z<=2500&&x<=1000&&y<=1000)crops.set(n-1,{z:z/1000,x:x/1000,y:y/1000})
+}
+function frameGeometry(im,w,h,id,fit,crop){
+ const iw=im.naturalWidth,ih=im.naturalHeight
+ const cover=Math.max(w/iw,h/ih),min=Math.min(w/iw,h/ih)/cover
+ const z=crop?Math.max(min,crop.z):fit?min:1
+ const scale=z*cover,sw=iw*scale,sh=ih*scale
+ const focusY=[.18,.19,.21,.23,.28,.35,.2,.21,.19,.16,.25,.35,.45,.25,.23,.22][id]
+ const offset=(box,size,pos)=>size<=box?(box-size)/2:clamp(pos,box-size,0)
+ const dx=offset(w,sw,crop?w/2-sw*crop.x:(w-sw)*(id===12?.79:.5))
+ const dy=offset(h,sh,crop?h/2-sh*crop.y:h*.29-sh*focusY)
+ return {scale,dx,dy,min,sw,sh,z,x:(w/2-dx)/sw,y:(h/2-dy)/sh}
+}
+function drawPhoto(ctx,im,box,id,fit,crop){
+ const [x,y,w,h]=box
+ const g=frameGeometry(im,w,h,id,fit,crop)
+ ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
+ ctx.fillStyle='#eae7e1';ctx.fillRect(x,y,w,h)
+ ctx.translate(x+g.dx,y+g.dy);ctx.scale(g.scale,g.scale)
+ ctx.drawImage(im,0,0);ctx.restore()
+ return g
+}
+function defaultFit(im,count,W,H){
+ return styleMode==='fit'||(count===1&&W>H&&im.naturalWidth<im.naturalHeight)
+}
+function openFrame(im,box,id,fit,apply){
+ const modal=$('framer'),view=$('frameCanvas'),zoom=$('frameZoom')
+ const [,,w,h]=box,k=1200/Math.max(w,h)
+ view.width=Math.round(w*k);view.height=Math.round(h*k)
+ const ctx=view.getContext('2d')
+ ctx.scale(view.width/w,view.height/h)
+ let draft=crops.get(id),g,drag
+ function redraw(){
+  g=drawPhoto(ctx,im,[0,0,w,h],id,fit,draft)
+  zoom.min=g.min;zoom.value=g.z
+  $('framePercent').textContent=Math.round(g.z*100)+'%'
+ }
+ function move(origin,dx,dy){
+  draft={z:origin.z,x:origin.x-dx/origin.sw,y:origin.y-dy/origin.sh}
+  redraw()
+ }
+ view.onpointerdown=e=>{
+  if(!e.isPrimary)return
+  view.setPointerCapture(e.pointerId)
+  drag={g,x:e.clientX,y:e.clientY,r:view.getBoundingClientRect()}
+ }
+ view.onpointermove=e=>{
+  if(drag&&e.isPrimary)move(drag.g,(e.clientX-drag.x)*w/drag.r.width,(e.clientY-drag.y)*h/drag.r.height)
+ }
+ view.onlostpointercapture=view.onpointercancel=view.onpointerup=e=>{if(e.isPrimary)drag=null}
+ view.onkeydown=e=>{
+  const d={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key]
+  if(d){e.preventDefault();move(g,d[0]*w/100,d[1]*h/100)}
+ }
+ zoom.oninput=()=>{const z=Number(zoom.value);draft={z:z<=g.min+.0001?0:z,x:g.x,y:g.y};redraw()}
+ $('frameTitle').textContent='单图微调 · '+num(id)
+ $('frameFit').onclick=()=>{draft={z:0,x:.5,y:.5};redraw()}
+ $('frameFill').onclick=()=>{draft={z:1,x:g.x,y:g.y};redraw()}
+ $('frameReset').onclick=()=>{draft=undefined;redraw()}
+ $('frameCancel').onclick=()=>modal.close()
+ $('frameDone').onclick=()=>{
+  if(draft)crops.set(id,{z:draft.z,x:g.x,y:g.y})
+  else crops.delete(id)
+  modal.close();apply()
+ }
+ redraw();modal.showModal()
+}
 function paintGrid(canvas,ids,imgs){
  const [W,H]=dimensions(ratio),ctx=canvas.getContext('2d')
  canvas.width=W;canvas.height=H
@@ -241,19 +313,7 @@ function drawCell(ctx,im,j,ids,boxes,W,H){
  ctx.fillStyle='white';ctx.font='bold '+size+'px monospace';ctx.fillText(num(id),x+16,y+size+12)
  ctx.font=size+'px monospace';ctx.fillText(tones[id],x+16,y+h-18,w-32)
  }else{
- // One uniform transform. Only the clipping window changes with the frame.
- const iw=im.naturalWidth,ih=im.naturalHeight
- const fit=styleMode==='fit'||(ids.length===1&&W>H&&iw<ih)
- const scale=(fit?Math.min:Math.max)(w/iw,h/ih)
- const focusY=[.18,.19,.21,.23,.28,.35,.2,.21,.19,.16,.25,.35,.45,.25,.23,.22][id]
- const dx=(w-iw*scale)*(fit||id!==12?.5:.79)
- const dy=fit?(h-ih*scale)/2:-clamp(ih*scale*focusY-h*.29,0,Math.max(0,ih*scale-h))
- ctx.save()
- ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
- if(fit){ctx.fillStyle='#eae7e1';ctx.fillRect(x,y,w,h)}
- ctx.translate(x+dx,y+dy);ctx.scale(scale,scale)
- ctx.drawImage(im,0,0)
- ctx.restore()
+ drawPhoto(ctx,im,boxes[j],id,defaultFit(im,ids.length,W,H),crops.get(id))
  }
  if(!showStrip)return
  ctx.fillStyle=tones[id];ctx.fillRect(50+j*(W-100)/ids.length,H-166,Math.ceil((W-100)/ids.length),20)
@@ -265,10 +325,12 @@ const limits=[30,32,100,48]
 const overrides=fields.map((key,i)=>params.has(key)?params.get(key).replace(/[\r\n\t]/g,' ').slice(0,limits[i]):null)
 function shareUrl(){
  const q=new URLSearchParams();if(!showStrip)q.set('strip','0');if(ratio!=='4:5')q.set('ratio',ratio);if(styleMode!=='auto')q.set('layout',styleMode)
+ const edits=chosen.filter(id=>crops.has(id)).map(id=>{const {z,x,y}=crops.get(id);return [num(id),...[z,x,y].map(v=>Math.round(v*1000))].join(':')})
+ if(edits.length)q.set('crop',edits.join('~'))
  fields.forEach((key,i)=>{if(overrides[i]!==null)q.set(key,overrides[i])})
  return location.href.split(/[?#]/)[0]+'?pick='+chosen.map(num).join(',')+(q.size?'&'+q:'')
 }
-$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(shareUrl());$('note').textContent='选片和当前文字的链接已复制'}catch{$('note').textContent=shareUrl()}}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(shareUrl());$('note').textContent='已复制含取景和文字的选片链接'}catch{$('note').textContent=shareUrl()}}
 $('back').onclick=()=>$('poster').close()
 function editPoster(canvas,ids,imgs){
  const defaults=[styleMode==='palette'?'2026 in Colors':'My Selection','TOMATOFISH / 2026',ids.map(num).join('  /  '),'fish.cyclox.cc/2026']
@@ -298,7 +360,7 @@ function editPoster(canvas,ids,imgs){
  $('result').after(panel)
  const tools=document.createElement('div')
  tools.id='printTools'
- tools.innerHTML='<div class="options"><label>比例 <select id="ratioChoice">'+formatOptions+'</select></label><label>版式 <select id="layoutChoice"><option value="auto">自动拼排</option><option value="hero">首图突出</option><option value="fit">完整显示</option><option value="palette">色卡海报</option></select></label></div><div class="options stripOption"><label><input type="checkbox" id="showStrip">显示底部色条</label></div><details id="sorting"><summary>调整顺序</summary><div class="options"><button id="toneSort">按色系</button><span id="toneBar"></span><button id="undoSort">恢复原序</button></div><div id="thumbs"></div><div class="options"><button id="earlier">← 前移</button><button id="reverse">倒序</button><button id="later">后移 →</button></div></details><div class="options"><label>输出 <select id="resolution"><option value="0">高清</option><option value="1">超清</option></select></label><label>格式 <select id="format"><option>JPG</option><option>PNG</option></select></label></div>'
+ tools.innerHTML='<div class="options"><label>比例 <select id="ratioChoice">'+formatOptions+'</select></label><label>版式 <select id="layoutChoice"><option value="auto">自动拼排</option><option value="hero">首图突出</option><option value="fit">完整显示</option><option value="palette">色卡海报</option></select></label></div><div class="options stripOption"><button id="frameOpen">单图微调</button><label><input type="checkbox" id="showStrip">显示底部色条</label></div><details id="sorting"><summary>调整顺序</summary><div class="options"><button id="toneSort">按色系</button><span id="toneBar"></span><button id="undoSort">恢复原序</button></div><div id="thumbs"></div><div class="options"><button id="earlier">← 前移</button><button id="reverse">倒序</button><button id="later">后移 →</button></div></details><div class="options"><label>输出 <select id="resolution"><option value="0">高清</option><option value="1">超清</option></select></label><label>格式 <select id="format"><option>JPG</option><option>PNG</option></select></label></div>'
  $('lettering').before(tools)
 
  ;['页眉 · 标题','页眉 · 署名','页脚 · 作品编号','页脚 · 网址'].forEach((label,i)=>{
@@ -327,6 +389,23 @@ function editPoster(canvas,ids,imgs){
  $('toneSort').onclick=()=>reorder(byTone(ids))
  $('undoSort').onclick=()=>reorder(initialOrder)
  let active=0
+ const preview=$('result'),open=$('frameOpen')
+ function frameAt(event){
+  if(styleMode==='palette')return
+  const [W,H]=dimensions(ratio),r=preview.getBoundingClientRect()
+  const boxes=boxesFor(imgs.map(im=>im.naturalWidth/im.naturalHeight),W,H,styleMode)
+  if(event){
+   const x=(event.clientX-r.left)*W/r.width,y=(event.clientY-r.top)*H/r.height
+   const j=boxes.findIndex(([a,b,w,h])=>x>=a&&x<=a+w&&y>=b&&y<=b+h)
+   if(j<0)return
+   active=j;rebuild()
+  }
+  const im=imgs[active]
+  openFrame(im,boxes[active],ids[active],defaultFit(im,ids.length,W,H),refresh)
+ }
+ preview.onclick=frameAt
+ open.onclick=()=>frameAt()
+
  function refresh(){
  chosen=ids.slice();update()
  if(overrides[2]===null)inputs[2].value=ids.map(num).join('  /  ')
@@ -334,6 +413,7 @@ function editPoster(canvas,ids,imgs){
  paintGrid(canvas,ids,imgs);render()
  }
  function rebuild(){
+ open.textContent="微调 "+num(ids[active])+" · 可点海报选图"
  $('toneBar').replaceChildren(...ids.map(id=>{const bar=document.createElement('i');bar.style.background=tones[id];return bar}))
  $('undoSort').disabled=initialOrder.every((id,i)=>ids[i]===id)
  $('toneSort').disabled=ids.length<2
@@ -363,11 +443,12 @@ function editPoster(canvas,ids,imgs){
  const save=$('save'),note=$('note')
  const outputSize=()=>dimensions(ratio,Number($('resolution').value))
  function invalidate(){
+ open.hidden=styleMode==="palette";preview.classList.toggle("editable",!open.hidden)
  epoch++;if(url)URL.revokeObjectURL(url);url=null
  save.removeAttribute('href');save.textContent='生成高清图';save.setAttribute('role','button');save.tabIndex=0
  $('result').src=canvas.toDataURL('image/jpeg',.96)
  const [w,h]=outputSize()
- note.textContent=w+' × '+h+' px · 分享链接包含当前文字'
+ note.textContent=w+' × '+h+' px · 分享链接包含文字和取景'
  }
  $('resolution').onchange=$('format').onchange=invalidate
  dialog.onclose=()=>{epoch++;if(url)URL.revokeObjectURL(url)}
