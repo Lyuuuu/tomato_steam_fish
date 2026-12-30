@@ -157,8 +157,22 @@ function retract(){
  const anim=big.animate([{opacity:1},{transform:'translate('+(a.left+a.width/2-b.width/2)+'px,'+(a.top+a.height/2-b.height/2)+'px) scale('+a.height/b.height+')',opacity:.2}],{duration:250,easing:'ease-in'})
  anim.onfinish=()=>detail.close()
 }
-const ratios={'4:5':1800,'1:1':1440,'9:16':2560}
-let ratio=Object.hasOwn(ratios,params.get('ratio'))?params.get('ratio'):'4:5'
+// Width and height are integer multiples of the same unit at every resolution.
+const formats={
+ '4:5':[900,1350],'3:4':[1150,1740],'2:3':[1620,2450],'9:16':[330,500],
+ '1:1':[4000,6000],
+ '5:4':[900,1350],'4:3':[1150,1740],'3:2':[1620,2450],'16:9':[330,500]
+}
+function dimensions(key,quality){
+ const [a,b]=key.split(':').map(Number)
+ const unit=quality===undefined?1440/Math.min(a,b):formats[key][quality]
+ return [a*unit,b*unit]
+}
+const formatOptions=['竖版','方形','横版'].map((name,j)=>{
+ const options=Object.keys(formats).filter(key=>{const [w,h]=dimensions(key);return Math.sign(w-h)===j-1})
+ return '<optgroup label="'+name+'">'+options.map(key=>'<option value="'+key+'">'+key+'</option>').join('')+'</optgroup>'
+}).join('')
+let ratio=Object.hasOwn(formats,params.get('ratio'))?params.get('ratio'):'4:5'
 let styleMode=['auto','hero','fit','palette'].includes(params.get('layout'))?params.get('layout'):'auto'
 let rendering=false,revision=0
 // Choose rows to minimize cropping while maintaining the user's order.
@@ -192,11 +206,15 @@ function arrange(aspects,x,y,w,h){
  })
  return boxes
 }
-function boxesFor(aspects,H,layout){
- const n=aspects.length,w=1340,h=H-380
+function boxesFor(aspects,W,H,layout){
+ const n=aspects.length,w=W-100,h=H-380
  if(n===1)return [[50,190,w,h]]
  if(n===3&&H===1800&&layout==='auto')return [[50,190,808,1420],[870,190,520,704],[870,906,520,704]]
  if(layout!=='hero')return arrange(aspects,50,190,w,h)
+ if(W>H){
+ const main=Math.round(w*(n===2?.56:n===3?.46:n<=6?.36:.28))
+ return [[50,190,main,h],...arrange(aspects.slice(1),62+main,190,w-main-12,h)]
+ }
  if(H<=1800&&n<=6){
  const main=n===2?825:n===3?808:670
  return [[50,190,main,h],...arrange(aspects.slice(1),62+main,190,w-main-12,h)]
@@ -205,20 +223,20 @@ function boxesFor(aspects,H,layout){
  return [[50,190,w,large],...arrange(aspects.slice(1),50,202+large,w,h-large-12)]
 }
 function paintGrid(canvas,ids,imgs){
- const H=ratios[ratio],ctx=canvas.getContext('2d')
- canvas.width=1440;canvas.height=H
- ctx.fillStyle='#f7f4ee';ctx.fillRect(0,0,1440,H)
- const boxes=boxesFor(imgs.map(im=>im.width/im.height),H,styleMode)
- imgs.forEach((im,j)=>drawCell(ctx,im,j,ids,boxes,H))
+ const [W,H]=dimensions(ratio),ctx=canvas.getContext('2d')
+ canvas.width=W;canvas.height=H
+ ctx.fillStyle='#f7f4ee';ctx.fillRect(0,0,W,H)
+ const boxes=boxesFor(imgs.map(im=>im.width/im.height),W,H,styleMode)
+ imgs.forEach((im,j)=>drawCell(ctx,im,j,ids,boxes,W,H))
 }
-function drawCell(ctx,im,j,ids,boxes,H){
+function drawCell(ctx,im,j,ids,boxes,W,H){
  let [x,y,w,h]=boxes[j],id=ids[j]
  if(styleMode==='palette'){
  ctx.fillStyle=tones[id];ctx.fillRect(x,y,w,h)
  const size=Math.min(32,w/7,h/5)
  ctx.fillStyle='white';ctx.font='bold '+size+'px monospace';ctx.fillText(num(id),x+16,y+size+12)
  ctx.font=size+'px monospace';ctx.fillText(tones[id],x+16,y+h-18,w-32)
- }else if(styleMode==='fit'){
+ }else if(styleMode==='fit'||(ids.length===1&&W>H&&im.width<im.height)){
  const s=Math.min(w/im.width,h/im.height)
  ctx.fillStyle='#eae7e1';ctx.fillRect(x,y,w,h)
  ctx.drawImage(im,x+(w-im.width*s)/2,y+(h-im.height*s)/2,im.width*s,im.height*s)
@@ -228,7 +246,7 @@ function drawCell(ctx,im,j,ids,boxes,H){
  const sy=clamp(im.height*focusY-sh*.29,0,Math.max(0,im.height-sh))
  ctx.drawImage(im,(im.width-sw)*(id===12?.79:.5),sy,sw,sh,x,y,w,h)
  }
- ctx.fillStyle=tones[id];ctx.fillRect(50+j*1340/ids.length,H-166,Math.ceil(1340/ids.length),20)
+ ctx.fillStyle=tones[id];ctx.fillRect(50+j*(W-100)/ids.length,H-166,Math.ceil((W-100)/ids.length),20)
 }
 
 const hdSource=i=>names[i]==="EVA"?"EVA.jpg":num(i)+"-hd.jpg"
@@ -270,7 +288,7 @@ function editPoster(canvas,ids,imgs){
  $('result').after(panel)
  const tools=document.createElement('div')
  tools.id='printTools'
- tools.innerHTML='<div class="options"><label>比例 <select id="ratioChoice"><option>4:5</option><option>1:1</option><option>9:16</option></select></label><label>版式 <select id="layoutChoice"><option value="auto">自动拼排</option><option value="hero">首图突出</option><option value="fit">完整显示</option><option value="palette">色卡海报</option></select></label></div><details id="sorting"><summary>调整顺序</summary><div class="options"><button id="toneSort">按色系</button><span id="toneBar"></span><button id="undoSort">恢复原序</button></div><div id="thumbs"></div><div class="options"><button id="earlier">← 前移</button><button id="reverse">倒序</button><button id="later">后移 →</button></div></details><div class="options"><label>输出 <select id="resolution"><option value="0">高清</option><option value="1">超清</option></select></label><label>格式 <select id="format"><option>JPG</option><option>PNG</option></select></label></div>'
+ tools.innerHTML='<div class="options"><label>比例 <select id="ratioChoice">'+formatOptions+'</select></label><label>版式 <select id="layoutChoice"><option value="auto">自动拼排</option><option value="hero">首图突出</option><option value="fit">完整显示</option><option value="palette">色卡海报</option></select></label></div><details id="sorting"><summary>调整顺序</summary><div class="options"><button id="toneSort">按色系</button><span id="toneBar"></span><button id="undoSort">恢复原序</button></div><div id="thumbs"></div><div class="options"><button id="earlier">← 前移</button><button id="reverse">倒序</button><button id="later">后移 →</button></div></details><div class="options"><label>输出 <select id="resolution"><option value="0">高清</option><option value="1">超清</option></select></label><label>格式 <select id="format"><option>JPG</option><option>PNG</option></select></label></div>'
  $('lettering').before(tools)
 
  ;['页眉 · 标题','页眉 · 署名','页脚 · 作品编号','页脚 · 网址'].forEach((label,i)=>{
@@ -328,16 +346,16 @@ function editPoster(canvas,ids,imgs){
  $('ratioChoice').onchange=e=>{ratio=e.target.value;refresh()}
  layoutChoice.onchange=e=>{styleMode=e.target.value;defaults[0]=styleMode==='palette'?'2026 in Colors':'My Selection';if(overrides[0]===null)inputs[0].value=defaults[0];refresh()}
  rebuild()
- const sizes={'4:5':[3600,5400],'1:1':[4000,6000],'9:16':[2970,4500]}
+
  let url,epoch=0
  const save=$('save'),note=$('note')
- const outputSize=()=>sizes[ratio][Number($('resolution').value)]
+ const outputSize=()=>dimensions(ratio,Number($('resolution').value))
  function invalidate(){
  epoch++;if(url)URL.revokeObjectURL(url);url=null
  save.removeAttribute('href');save.textContent='生成高清图';save.setAttribute('role','button');save.tabIndex=0
  $('result').src=canvas.toDataURL('image/jpeg',.96)
- const w=outputSize()
- note.textContent=w+' × '+(w*ratios[ratio]/1440)+' px · 分享链接包含当前文字'
+ const [w,h]=outputSize()
+ note.textContent=w+' × '+h+' px · 分享链接包含当前文字'
  }
  $('resolution').onchange=$('format').onchange=invalidate
  dialog.onclose=()=>{epoch++;if(url)URL.revokeObjectURL(url)}
@@ -347,15 +365,15 @@ function editPoster(canvas,ids,imgs){
  e.preventDefault()
  if(save.dataset.busy==='1')return
  save.dataset.busy='1';save.textContent='处理中…'
- const rev=epoch,output=document.createElement('canvas'),H=ratios[ratio],w=outputSize(),factor=w/1440
+ const rev=epoch,output=document.createElement('canvas'),[W,H]=dimensions(ratio),[w,h]=outputSize(),factor=w/W
  const png=$('format').value==='PNG'
  try{
- output.width=w;output.height=H*factor
+ output.width=w;output.height=h
  const c=output.getContext('2d')
  if(!c)throw Error()
  c.scale(factor,factor);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high'
- c.fillStyle='#f7f4ee';c.fillRect(0,0,1440,H)
- const boxes=boxesFor(imgs.map(im=>im.width/im.height),H,styleMode)
+ c.fillStyle='#f7f4ee';c.fillRect(0,0,W,H)
+ const boxes=boxesFor(imgs.map(im=>im.width/im.height),W,H,styleMode)
  for(let j=0;j<ids.length;j++){
  if(epoch!==rev)return
  note.textContent='正在绘制 '+(j+1)+' / '+ids.length
@@ -364,7 +382,7 @@ function editPoster(canvas,ids,imgs){
  im.src=hdSource(ids[j]);await im.decode()
  if(epoch!==rev)return
  }
- drawCell(c,im,j,ids,boxes,H)
+ drawCell(c,im,j,ids,boxes,W,H)
  im.removeAttribute('src')
  }
  drawText(c)
@@ -391,12 +409,13 @@ function editPoster(canvas,ids,imgs){
  }
  function drawText(context){
  ctx=context
- ctx.fillStyle='#f7f4ee';ctx.fillRect(0,0,1440,190);ctx.fillRect(0,ratios[ratio]-144,1440,144)
+ const [W,H]=dimensions(ratio),extra=W-1440
+ ctx.fillStyle='#f7f4ee';ctx.fillRect(0,0,W,190);ctx.fillRect(0,H-144,W,144)
  ctx.fillStyle='#171717'
- line(0,50,132,inputs[1].value.trim()?854:1340,105,'Georgia,serif','italic ')
- line(1,1390,119,inputs[0].value.trim()?450:1340,32,'monospace','bold ')
- line(2,50,ratios[ratio]-60,inputs[3].value.trim()?800:1340,32,'monospace')
- line(3,1390,ratios[ratio]-60,inputs[2].value.trim()?500:1340,32,'monospace')
+ line(0,50,132,inputs[1].value.trim()?854+extra:W-100,105,'Georgia,serif','italic ')
+ line(1,W-50,119,inputs[0].value.trim()?450:W-100,32,'monospace','bold ')
+ line(2,50,H-60,inputs[3].value.trim()?800+extra:W-100,32,'monospace')
+ line(3,W-50,H-60,inputs[2].value.trim()?500:W-100,32,'monospace')
  }
  function render(){drawText(canvas.getContext('2d'));invalidate()}
  function sync(){inputs.forEach((input,i)=>input.value=overrides[i]??defaults[i]);render()}
