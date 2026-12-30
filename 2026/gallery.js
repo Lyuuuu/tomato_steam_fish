@@ -21,11 +21,17 @@ const cards=names.map((name,i)=>{
  return el
 })
 function clamp(x,a,b){return Math.min(b,Math.max(a,x))}
+// Group by the painted subject rather than the backdrop: charcoal, blue, violet, rose, vermilion and earth.
+const toneSequence=[6,13,4,12,0,10,7,5,1,3,11,2,8,9]
+function byTone(list){
+ const selected=new Set(list)
+ return toneSequence.filter(id=>selected.has(id))
+}
 function layout(m){
  palettePrint.hidden=m!=='colors'||selecting
  mode=m;const W=wall.clientWidth,H=wall.clientHeight,phone=W<700,g=phone?4:7
  const rows=m==='colors'?(phone?[7,7]:[14]):phone?[3,3,3,3,2]:[5,5,4]
- const sorted=m==='colors'?[6,13,9,8,2,5,1,3,11,7,10,0,12,4]:order
+ const sorted=m==='colors'?byTone(names.map((_,i)=>i)):order
  let k=0
  rows.forEach((count,r)=>{
  let h=(H+g)/rows.length-g,w=(W+g)/count-g
@@ -40,7 +46,32 @@ function layout(m){
  for(let key of ['grid','scatter','colors'])$(key).classList.toggle('active',key===m)
 }
 for(let m of ['grid','scatter','colors'])$(m).onclick=()=>{layout(m);if(m!=='grid')message(m==='colors'?'点击色块查看对应作品':'拖动照片自由排列，轻点放大')}
-$('mix').onclick=()=>{for(let j=13;j>0;j--){let k=Math.floor(Math.random()*(j+1));[order[k],order[j]]=[order[j],order[k]]}layout(mode==='colors'?'grid':mode)}
+const shuffleWall=()=>{for(let j=13;j>0;j--){let k=Math.floor(Math.random()*(j+1));[order[k],order[j]]=[order[j],order[k]]}layout(mode==='colors'?'grid':mode)}
+const sortMenu=document.createElement('select')
+sortMenu.setAttribute('aria-label','作品墙排序')
+sortMenu.innerHTML='<option disabled value="">排序</option><option value="color">按色系</option><option value="reverse">倒序</option><option value="mix">随机重排</option><option value="reset">恢复原序</option>'
+sortMenu.value=''
+const mixButton=$('mix')
+mixButton.textContent='排序 ▾'
+mixButton.style.position='relative'
+const sortLabel=document.createElement('label')
+sortLabel.style.cssText='position:relative;display:flex;align-items:center;cursor:pointer'
+mixButton.replaceWith(sortLabel)
+const sortText=document.createElement('span')
+sortText.textContent='排序 ▾'
+sortText.style.cssText='padding:0 clamp(6px,2vw,14px);font-size:12px'
+sortMenu.style.cssText='position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px'
+sortLabel.append(sortText,sortMenu)
+sortMenu.onfocus=()=>sortText.style.color='#ff876f'
+sortMenu.onblur=()=>sortText.style.color=''
+sortMenu.onchange=()=>{
+ const op=sortMenu.value
+ sortMenu.value=''
+ if(op==='mix'){shuffleWall();return}
+ order=op==='color'?byTone(order):op==='reverse'?order.slice().reverse():names.map((_,i)=>i)
+ layout('grid')
+ message(op==='color'?'已按作品主色排列':op==='reverse'?'已倒序':'已恢复原序')
+}
 window.onresize=()=>layout(mode)
 function update(){
  cards.forEach((el,i)=>{el.classList.toggle('chosen',chosen.includes(i));el.dataset.order=chosen.indexOf(i)+1})
@@ -63,10 +94,10 @@ function show(i){
  update()
 }
 function stop(){clearInterval(timer);timer=null;$('pause').hidden=true;$('add').hidden=false}
-function step(d){stop();show(current+d)}
+function step(d){stop();show(order[(order.indexOf(current)+d+order.length)%order.length])}
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('add').onclick=()=>toggle(current)
 $('close').onclick=retract;detail.onclose=()=>{stop();points.clear()}
-$('play').onclick=()=>{show(0);$('pause').hidden=false;$('add').hidden=true;timer=setInterval(()=>current===13?detail.close():show(current+1),3300)}
+$('play').onclick=()=>{show(order[0]);$('pause').hidden=false;$('add').hidden=true;timer=setInterval(()=>current===order.at(-1)?detail.close():show(order[order.indexOf(current)+1]),3300)}
 $('pause').onclick=stop
 document.onkeydown=e=>{if(detail.open&&['ArrowLeft','ArrowRight'].includes(e.key))step(e.key==='ArrowLeft'?-1:1)}
 stage.ondblclick=e=>{stop();scale>1?zoom():zoom(2.3,stage.clientWidth/2-e.clientX,stage.clientHeight/2-e.clientY)}
@@ -85,6 +116,10 @@ body{overflow-x:hidden}#wall{isolation:isolate}
 #sorting{border:1px solid #ffffff29;border-radius:15px;background:#222225;text-align:left;padding:0 14px}
 #sorting summary{cursor:pointer;padding:11px 0}
 #sorting button{padding:6px}
+#toneBar{display:flex;flex:1;height:12px;overflow:hidden;border-radius:4px}
+#toneBar i{flex:1}
+#sorting #toneSort{background:#f7f4ee;color:#1a1816;border-radius:8px;padding:8px 12px}
+#sorting #undoSort{color:#ff957e}
 #thumbs{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
 #thumbs button{aspect-ratio:3/4;background-size:cover;background-position:center 25%;border-radius:5px;text-align:left;color:white;text-shadow:0 1px 4px black;font:bold 12px monospace}
 #thumbs [aria-pressed=true]{outline:3px solid tomato}
@@ -104,7 +139,7 @@ $('clear').before(all)
 const palettePrint=document.createElement('button')
 palettePrint.id='palettePrint';palettePrint.hidden=true;palettePrint.textContent='生成年度色卡 ↗'
 wall.after(palettePrint)
-palettePrint.onclick=()=>{chosen=[6,13,9,8,2,5,1,3,11,7,10,0,12,4];styleMode='palette';choose(true);poster()}
+palettePrint.onclick=()=>{chosen=byTone(names.map((_,i)=>i));styleMode='palette';choose(true);poster()}
 function dive(){
  if(reduce)return
  const sea=document.createElement('div');sea.id='sea';wall.before(sea)
@@ -234,7 +269,7 @@ function editPoster(canvas,ids,imgs){
  $('result').after(panel)
  const tools=document.createElement('div')
  tools.id='printTools'
- tools.innerHTML='<div class="options"><label>比例 <select id="ratioChoice"><option>4:5</option><option>1:1</option><option>9:16</option></select></label><label>版式 <select id="layoutChoice"><option value="auto">自动拼排</option><option value="hero">首图突出</option><option value="fit">完整显示</option><option value="palette">色卡海报</option></select></label></div><details id="sorting"><summary>调整顺序</summary><div id="thumbs"></div><div class="options"><button id="earlier">← 前移</button><button id="reverse">倒序</button><button id="later">后移 →</button></div></details><div class="options"><label>输出 <select id="resolution"><option value="0">高清</option><option value="1">超清</option></select></label><label>格式 <select id="format"><option>JPG</option><option>PNG</option></select></label></div>'
+ tools.innerHTML='<div class="options"><label>比例 <select id="ratioChoice"><option>4:5</option><option>1:1</option><option>9:16</option></select></label><label>版式 <select id="layoutChoice"><option value="auto">自动拼排</option><option value="hero">首图突出</option><option value="fit">完整显示</option><option value="palette">色卡海报</option></select></label></div><details id="sorting"><summary>调整顺序</summary><div class="options"><button id="toneSort">按色系</button><span id="toneBar"></span><button id="undoSort">恢复原序</button></div><div id="thumbs"></div><div class="options"><button id="earlier">← 前移</button><button id="reverse">倒序</button><button id="later">后移 →</button></div></details><div class="options"><label>输出 <select id="resolution"><option value="0">高清</option><option value="1">超清</option></select></label><label>格式 <select id="format"><option>JPG</option><option>PNG</option></select></label></div>'
  $('lettering').before(tools)
 
  ;['页眉 · 标题','页眉 · 署名','页脚 · 作品编号','页脚 · 网址'].forEach((label,i)=>{
@@ -251,6 +286,17 @@ function editPoster(canvas,ids,imgs){
  panel.ontoggle=()=>{if(panel.open)sort.open=false}
  $('ratioChoice').value=ratio;layoutChoice.value=styleMode
  layoutChoice.querySelector('[value=hero]').disabled=ids.length===1
+ const initialOrder=ids.slice()
+ const imagesById=new Map(ids.map((id,j)=>[id,imgs[j]]))
+ function reorder(next){
+ const focus=ids[active]
+ ids.splice(0,ids.length,...next)
+ imgs.splice(0,imgs.length,...next.map(id=>imagesById.get(id)))
+ active=ids.indexOf(focus)
+ rebuild();refresh()
+ }
+ $('toneSort').onclick=()=>reorder(byTone(ids))
+ $('undoSort').onclick=()=>reorder(initialOrder)
  let active=0
  function refresh(){
  chosen=ids.slice();update()
@@ -259,6 +305,9 @@ function editPoster(canvas,ids,imgs){
  paintGrid(canvas,ids,imgs);render()
  }
  function rebuild(){
+ $('toneBar').replaceChildren(...ids.map(id=>{const bar=document.createElement('i');bar.style.background=tones[id];return bar}))
+ $('undoSort').disabled=initialOrder.every((id,i)=>ids[i]===id)
+ $('toneSort').disabled=ids.length<2
  thumbs.replaceChildren(...ids.map((id,j)=>{
  const b=document.createElement('button')
  b.style.backgroundImage='url('+num(id)+'s.webp)';b.textContent=num(id)
