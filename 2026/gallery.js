@@ -74,21 +74,85 @@ stage.onpointerdown=e=>{stop();stage.setPointerCapture(e.pointerId);points.set(e
 stage.onpointermove=e=>{if(!points.has(e.pointerId))return;points.set(e.pointerId,e);if(points.size===2&&dist)zoom(distance()/dist,dx,dy);else if(start&&scale>1)zoom(scale,start[2]+e.clientX-start[0],start[3]+e.clientY-start[1])}
 stage.onpointerup=e=>{points.delete(e.pointerId);if(!start||scale>1)return;let x=e.clientX-start[0],y=e.clientY-start[1];start=null;if(Math.abs(x)>50&&Math.abs(x)>Math.abs(y))step(x<0?1:-1);else if(y>75)detail.close()}
 stage.onpointercancel=()=>{start=null;points.clear()}
-function shareUrl(){return location.href.split(/[?#]/)[0]+'?pick='+chosen.map(num).join(',')}
-$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(shareUrl());$('note').textContent='链接已复制'}catch{$('note').textContent=shareUrl()}}
+const fields=['heading','credit','caption','site']
+const limits=[30,32,48,48]
+const overrides=fields.map((key,i)=>params.has(key)?params.get(key).replace(/[\r\n\t]/g,' ').slice(0,limits[i]):null)
+function shareUrl(){
+ const q=new URLSearchParams()
+ fields.forEach((key,i)=>{if(overrides[i]!==null)q.set(key,overrides[i])})
+ return location.href.split(/[?#]/)[0]+'?pick='+chosen.map(num).join(',')+(q.size?'&'+q:'')
+}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(shareUrl());$('note').textContent='选片和当前文字的链接已复制'}catch{$('note').textContent=shareUrl()}}
 $('back').onclick=()=>$('poster').close()
+function editPoster(canvas,ids){
+ const defaults=['My Selection','TOMATOFISH / 2026',ids.map(num).join('  /  '),'fish.cyclox.cc/2026']
+ const dialog=$('poster')
+ if(!$('lettering')){
+ const css=document.createElement('style')
+ css.textContent=`
+ #poster{padding-top:calc(40px + env(safe-area-inset-top));padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+ #poster #back{top:calc(3px + env(safe-area-inset-top));right:8px;height:36px;width:36px}
+ #poster #result{max-height:62svh;margin:4px auto 12px}
+ #poster:has(details[open]) #result{max-height:39svh}
+ #lettering{max-width:520px;margin:0 auto 10px;border:1px solid #ffffff29;border-radius:15px;text-align:left;background:#222225}
+ #lettering summary{cursor:pointer;padding:12px 16px;font-weight:500}
+ #lettering summary span{float:right;font-size:12px;color:#bbb}
+ #lettering .inputs{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 12px}
+ #lettering label{min-width:0;font-size:12px;color:#ccc}
+ #lettering input{display:block;margin-top:4px;width:100%;border:1px solid #ffffff2b;padding:9px 8px;font:16px Helvetica,sans-serif;border-radius:8px;background:#141416;color:white}
+ #lettering input:focus{outline:1px solid #ff745c}
+ #lettering footer{display:flex;align-items:center;justify-content:space-between;padding:4px 12px;color:#bbb;font-size:12px}
+ #lettering footer button{color:#ff856f;padding:10px 0}
+ #poster #note{overflow-wrap:anywhere}
+ @media(max-width:360px){#poster .pill{padding:11px 9px}}
+ `
+ document.head.append(css)
+ const panel=document.createElement('details');panel.id='lettering'
+ panel.innerHTML='<summary>编辑页眉和页脚<span>实时预览</span></summary><div class="inputs"></div><footer>留空即可隐藏对应文字<button type="button">恢复默认</button></footer>'
+ $('result').after(panel)
+ ;['页眉 · 标题','页眉 · 署名','页脚 · 作品编号','页脚 · 网址'].forEach((label,i)=>{
+ const row=document.createElement('label'),input=document.createElement('input')
+ row.textContent=label;input.maxLength=limits[i];input.autocomplete='off';input.placeholder='已隐藏';input.spellcheck=false
+ row.append(input);panel.querySelector('.inputs').append(row)
+ })
+ }
+ const panel=$('lettering'),inputs=[...panel.querySelectorAll('input')]
+ panel.open=false
+ const ctx=canvas.getContext('2d')
+ function line(i,x,y,max,size,font,prefix=''){
+ const text=inputs[i].value.trim();if(!text)return
+ ctx.textAlign=i%2?'right':'left'
+ ctx.font=prefix+size+'px '+font
+ const fit=Math.min(size,Math.floor(size*max/Math.max(1,ctx.measureText(text).width)))
+ ctx.font=prefix+Math.max(16,fit)+'px '+font
+ ctx.fillText(text,x,y,max)
+ }
+ function render(){
+ ctx.fillStyle='#f7f4ee';ctx.fillRect(0,0,1440,190);ctx.fillRect(0,1656,1440,144)
+ ctx.fillStyle='#171717'
+ line(0,50,132,inputs[1].value.trim()?854:1340,105,'Georgia,serif','italic ')
+ line(1,1390,119,inputs[0].value.trim()?450:1340,32,'monospace','bold ')
+ line(2,50,1740,inputs[3].value.trim()?800:1340,32,'monospace')
+ line(3,1390,1740,inputs[2].value.trim()?500:1340,32,'monospace')
+ $('result').src=$('save').href=canvas.toDataURL('image/jpeg',.94)
+ $('note').textContent='长按图片可保存 · 分享链接包含当前文字'
+ }
+ function sync(){inputs.forEach((input,i)=>input.value=overrides[i]??defaults[i]);render()}
+ inputs.forEach((input,i)=>{input.oninput=()=>{overrides[i]=input.value===defaults[i]?null:input.value;render()}})
+ panel.querySelector('button').onclick=()=>{overrides.fill(null);sync()}
+ sync();dialog.showModal();dialog.scrollTop=0
+}
 async function poster(){
  const ids=chosen.slice();if(![3,6].includes(ids.length))return
  try{
  const imgs=await Promise.all(ids.map(async i=>{let im=new Image();im.src=num(i)+'.webp';await im.decode();return im}))
  const canvas=document.createElement('canvas');canvas.width=1440;canvas.height=1800;const ctx=canvas.getContext('2d')
- ctx.fillStyle='#f7f4ee';ctx.fillRect(0,0,1440,1800);ctx.fillStyle='#171717';ctx.font='italic 105px Georgia';ctx.fillText('My Selection',50,132);ctx.font='bold 32px monospace';ctx.fillText('TOMATOFISH / 2026',1050,119)
+ ctx.fillStyle='#f7f4ee';ctx.fillRect(0,0,1440,1800)
  const boxes=ids.length===3?[[50,190,808,1420],[870,190,520,704],[870,906,520,704]]:ids.map((_,j)=>[50+j%3*450,190+Math.floor(j/3)*716,438,704])
  imgs.forEach((im,j)=>{let [x,y,w,h]=boxes[j],s=Math.max(w/im.width,h/im.height),sw=w/s,sh=h/s
  ctx.drawImage(im,(im.width-sw)*(ids[j]===12?.79:.5),(im.height-sh)*(ids[j]===13?.1:.23),sw,sh,x,y,w,h)
  ctx.fillStyle=tones[ids[j]];ctx.fillRect(50+j*1340/ids.length,1634,Math.ceil(1340/ids.length),20)})
- ctx.fillStyle='#171717';ctx.font='32px monospace';ctx.fillText(ids.map(num).join('  /  '),50,1740);ctx.fillText('fish.cyclox.cc/2026',1020,1740)
- $('result').src=$('save').href=canvas.toDataURL('image/jpeg',.94);$('note').textContent='长按图片保存，或分享你的专属选片链接';$('poster').showModal()
+ editPoster(canvas,ids)
  }catch{message('图片未能载入，请重新生成')}
 }
 $('make').onclick=poster
