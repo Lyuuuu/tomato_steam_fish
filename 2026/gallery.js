@@ -22,6 +22,7 @@ const cards=names.map((name,i)=>{
 })
 function clamp(x,a,b){return Math.min(b,Math.max(a,x))}
 function layout(m){
+ palettePrint.hidden=m!=='colors'||selecting
  mode=m;const W=wall.clientWidth,H=wall.clientHeight,phone=W<700,g=phone?4:7
  const rows=m==='colors'?(phone?[7,7]:[14]):phone?[3,3,3,3,2]:[5,5,4]
  const sorted=m==='colors'?[6,13,9,8,2,5,1,3,11,7,10,0,12,4]:order
@@ -43,11 +44,11 @@ $('mix').onclick=()=>{for(let j=13;j>0;j--){let k=Math.floor(Math.random()*(j+1)
 window.onresize=()=>layout(mode)
 function update(){
  cards.forEach((el,i)=>{el.classList.toggle('chosen',chosen.includes(i));el.dataset.order=chosen.indexOf(i)+1})
- $('make').textContent='生成海报 · '+chosen.length+'/6';$('make').disabled=![3,6].includes(chosen.length)
+ $('make').textContent='生成海报 · '+chosen.length+'/14';$('make').disabled=!chosen.length||rendering
  $('add').textContent=chosen.includes(current)?'已选 ✓':'+ 选片';$('pick').textContent='选片'+(chosen.length?' '+chosen.length:'')
 }
-function toggle(i){if(chosen.includes(i))chosen=chosen.filter(x=>x!==i);else if(chosen.length<6)chosen.push(i);else{if(detail.open){$('add').textContent='已满 6 张'}else message('最多选择 6 件作品');return}update()}
-function choose(v){selecting=v;$('tools').hidden=v;$('chooser').hidden=!v;if(v){layout('grid');message('按顺序选择 3 或 6 件作品')}update()}
+function toggle(i){if(chosen.includes(i))chosen=chosen.filter(x=>x!==i);else chosen.push(i);update()}
+function choose(v){selecting=v;$('tools').hidden=v;$('chooser').hidden=!v;if(v){layout('grid');message('选 1–14 张，预览时可调整顺序')}update()}
 $('pick').onclick=()=>choose(true);$('cancel').onclick=()=>choose(false);$('clear').onclick=()=>{chosen=[];update()}
 let scale=1,dx=0,dy=0,points=new Map(),start,dist
 function zoom(s=1,x=0,y=0){scale=clamp(s,1,5);dx=clamp(x,-stage.clientWidth*(scale-1)/2,stage.clientWidth*(scale-1)/2);dy=clamp(y,-stage.clientHeight*(scale-1)/2,stage.clientHeight*(scale-1)/2);big.style.transform='translate('+dx+'px,'+dy+'px) scale('+scale+')'}
@@ -64,7 +65,7 @@ function show(i){
 function stop(){clearInterval(timer);timer=null;$('pause').hidden=true;$('add').hidden=false}
 function step(d){stop();show(current+d)}
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('add').onclick=()=>toggle(current)
-$('close').onclick=()=>detail.close();detail.onclose=()=>{stop();points.clear()}
+$('close').onclick=retract;detail.onclose=()=>{stop();points.clear()}
 $('play').onclick=()=>{show(0);$('pause').hidden=false;$('add').hidden=true;timer=setInterval(()=>current===13?detail.close():show(current+1),3300)}
 $('pause').onclick=stop
 document.onkeydown=e=>{if(detail.open&&['ArrowLeft','ArrowRight'].includes(e.key))step(e.key==='ArrowLeft'?-1:1)}
@@ -72,28 +73,149 @@ stage.ondblclick=e=>{stop();scale>1?zoom():zoom(2.3,stage.clientWidth/2-e.client
 function distance(){let [a,b]=points.values();return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
 stage.onpointerdown=e=>{stop();stage.setPointerCapture(e.pointerId);points.set(e.pointerId,e);start=[e.clientX,e.clientY,dx,dy];if(points.size===2){dist=distance()/scale;start=null}}
 stage.onpointermove=e=>{if(!points.has(e.pointerId))return;points.set(e.pointerId,e);if(points.size===2&&dist)zoom(distance()/dist,dx,dy);else if(start&&scale>1)zoom(scale,start[2]+e.clientX-start[0],start[3]+e.clientY-start[1])}
-stage.onpointerup=e=>{points.delete(e.pointerId);if(!start||scale>1)return;let x=e.clientX-start[0],y=e.clientY-start[1];start=null;if(Math.abs(x)>50&&Math.abs(x)>Math.abs(y))step(x<0?1:-1);else if(y>75)detail.close()}
+stage.onpointerup=e=>{points.delete(e.pointerId);if(!start||scale>1)return;let x=e.clientX-start[0],y=e.clientY-start[1];start=null;if(Math.abs(x)>50&&Math.abs(x)>Math.abs(y))step(x<0?1:-1);else if(y>75)retract()}
 stage.onpointercancel=()=>{start=null;points.clear()}
+const extras=document.createElement('style')
+extras.textContent=`
+body{overflow-x:hidden}#wall{isolation:isolate}
+#printTools{margin:0 auto 10px;max-width:520px}
+.options{display:flex;align-items:center;gap:6px;justify-content:space-between;margin:8px 0}
+.options label{display:flex;align-items:center;gap:6px;font-size:12px;color:#ccc;white-space:nowrap}
+.options select{font:14px sans-serif;background:#29292c;color:white;border:1px solid #ffffff25;border-radius:10px;padding:9px;max-width:32vw}
+#sorting{border:1px solid #ffffff29;border-radius:15px;background:#222225;text-align:left;padding:0 14px}
+#sorting summary{cursor:pointer;padding:11px 0}
+#sorting button{padding:6px}
+#thumbs{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+#thumbs button{aspect-ratio:3/4;background-size:cover;background-position:center 25%;border-radius:5px;text-align:left;color:white;text-shadow:0 1px 4px black;font:bold 12px monospace}
+#thumbs [aria-pressed=true]{outline:3px solid tomato}
+#poster:has(details[open]) #result{max-height:33svh}
+#poster #result{max-height:48svh}#poster #note{font-size:12px}
+#sea{position:fixed;inset:0;background:radial-gradient(ellipse at 50% -15%,#2f515b,#09151e 48%,#060809 90%);pointer-events:none;opacity:0;z-index:1}
+#sea i{position:absolute;width:3px;height:3px;border-radius:50%;background:#cde8ef;opacity:.45}
+#wall{z-index:2}
+#palettePrint{position:fixed;bottom:calc(79px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#181819ef;padding:9px 18px;border-radius:24px;z-index:4}
+@media(max-width:400px){nav button{padding:12px 8px}#chooser button{padding:12px 10px}.options select{padding:7px 3px}}
+@media(max-width:350px){nav button,#chooser button{padding:10px 6px;font-size:11px}}
+`
+document.head.append(extras)
+const all=document.createElement('button')
+all.textContent='全选';all.onclick=()=>{chosen=order.slice();update()}
+$('clear').before(all)
+const palettePrint=document.createElement('button')
+palettePrint.id='palettePrint';palettePrint.hidden=true;palettePrint.textContent='生成年度色卡 ↗'
+wall.after(palettePrint)
+palettePrint.onclick=()=>{chosen=[6,13,9,8,2,5,1,3,11,7,10,0,12,4];styleMode='palette';choose(true);poster()}
+function dive(){
+ if(reduce)return
+ const sea=document.createElement('div');sea.id='sea';wall.before(sea)
+ for(let i=0;i<42;i++){
+ const dot=document.createElement('i');dot.style.left=Math.random()*100+'%';dot.style.top=Math.random()*100+'%';sea.append(dot)
+ dot.animate([{transform:'translateY(20vh)'},{transform:'translateY(-90vh)'}],{duration:1800+Math.random()*1800})
+ }
+ sea.animate([{opacity:1},{opacity:1,offset:.48},{opacity:0}],{duration:3000}).onfinish=()=>sea.remove()
+}
+function retract(){
+ stop()
+ if(reduce){detail.close();return}
+ const a=cards[current].getBoundingClientRect(),b=stage.getBoundingClientRect()
+ const anim=big.animate([{opacity:1},{transform:'translate('+(a.left+a.width/2-b.width/2)+'px,'+(a.top+a.height/2-b.height/2)+'px) scale('+a.height/b.height+')',opacity:.2}],{duration:250,easing:'ease-in'})
+ anim.onfinish=()=>detail.close()
+}
+const ratios={'4:5':1800,'1:1':1440,'9:16':2560}
+let ratio=Object.hasOwn(ratios,params.get('ratio'))?params.get('ratio'):'4:5'
+let styleMode=['auto','hero','fit','palette'].includes(params.get('layout'))?params.get('layout'):'auto'
+let rendering=false,revision=0
+// Choose rows to minimize cropping while maintaining the user's order.
+function arrange(aspects,x,y,w,h){
+ const count=aspects.length,gap=12
+ let rows=[count],best=Infinity
+ for(let k=1;k<=count;k++){
+ const base=Math.floor(count/k),extra=count%k
+ for(let shift=0;shift<k;shift++){
+ const candidate=Array.from({length:k},(_,i)=>base+Number((i+shift)%k<extra))
+ let index=0,cost=0
+ for(const n of candidate){
+ const ar=((w+gap)/n-gap)/((h+gap)/k-gap)
+ for(const a of aspects.slice(index,index+n))cost+=Math.abs(Math.log(ar/a))**1.45
+ index+=n
+ }
+ if(cost<best){best=cost;rows=candidate}
+ }}
+ let boxes=[],index=0,top=y
+ const weights=rows.map(n=>{const a=aspects.slice(index,index+n);index+=n;return (1/a.reduce((s,v)=>s+v,0))**.45})
+ index=0
+ rows.forEach((n,r)=>{
+ const height=(h-gap*(rows.length-1))*weights[r]/weights.reduce((a,b)=>a+b)
+ const widths=aspects.slice(index,index+n).map(a=>a**.55)
+ let left=x
+ for(let j=0;j<n;j++){
+ const width=(w-gap*(n-1))*widths[j]/widths.reduce((a,b)=>a+b)
+ boxes.push([left,top,width,height]);left+=width+gap;index++
+ }
+ top+=height+gap
+ })
+ return boxes
+}
+function boxesFor(aspects,H,layout){
+ const n=aspects.length,w=1340,h=H-380
+ if(n===1)return [[50,190,w,h]]
+ if(n===3&&H===1800&&layout==='auto')return [[50,190,808,1420],[870,190,520,704],[870,906,520,704]]
+ if(layout!=='hero')return arrange(aspects,50,190,w,h)
+ if(H<=1800&&n<=6){
+ const main=n===2?825:n===3?808:670
+ return [[50,190,main,h],...arrange(aspects.slice(1),62+main,190,w-main-12,h)]
+ }
+ let large=Math.round(h*(n<4?.59:n<8?.46:.35))
+ return [[50,190,w,large],...arrange(aspects.slice(1),50,202+large,w,h-large-12)]
+}
+function paintGrid(canvas,ids,imgs){
+ const H=ratios[ratio],ctx=canvas.getContext('2d')
+ canvas.width=1440;canvas.height=H
+ ctx.fillStyle='#f7f4ee';ctx.fillRect(0,0,1440,H)
+ const boxes=boxesFor(imgs.map(im=>im.width/im.height),H,styleMode)
+ imgs.forEach((im,j)=>drawCell(ctx,im,j,ids,boxes,H))
+}
+function drawCell(ctx,im,j,ids,boxes,H){
+ let [x,y,w,h]=boxes[j],id=ids[j]
+ if(styleMode==='palette'){
+ ctx.fillStyle=tones[id];ctx.fillRect(x,y,w,h)
+ const size=Math.min(32,w/7,h/5)
+ ctx.fillStyle='white';ctx.font='bold '+size+'px monospace';ctx.fillText(num(id),x+16,y+size+12)
+ ctx.font=size+'px monospace';ctx.fillText(tones[id],x+16,y+h-18,w-32)
+ }else if(styleMode==='fit'){
+ const s=Math.min(w/im.width,h/im.height)
+ ctx.fillStyle='#eae7e1';ctx.fillRect(x,y,w,h)
+ ctx.drawImage(im,x+(w-im.width*s)/2,y+(h-im.height*s)/2,im.width*s,im.height*s)
+ }else{
+ const s=Math.max(w/im.width,h/im.height),sw=w/s,sh=h/s
+ const focusY=[.18,.19,.21,.23,.28,.35,.2,.21,.19,.16,.25,.35,.45,.25][id]
+ const sy=clamp(im.height*focusY-sh*.29,0,Math.max(0,im.height-sh))
+ ctx.drawImage(im,(im.width-sw)*(id===12?.79:.5),sy,sw,sh,x,y,w,h)
+ }
+ ctx.fillStyle=tones[id];ctx.fillRect(50+j*1340/ids.length,H-166,Math.ceil(1340/ids.length),20)
+}
+
+const hdSource=i=>num(i)+"-hd.jpg"
 const fields=['heading','credit','caption','site']
-const limits=[30,32,48,48]
+const limits=[30,32,100,48]
 const overrides=fields.map((key,i)=>params.has(key)?params.get(key).replace(/[\r\n\t]/g,' ').slice(0,limits[i]):null)
 function shareUrl(){
- const q=new URLSearchParams()
+ const q=new URLSearchParams();if(ratio!=='4:5')q.set('ratio',ratio);if(styleMode!=='auto')q.set('layout',styleMode)
  fields.forEach((key,i)=>{if(overrides[i]!==null)q.set(key,overrides[i])})
  return location.href.split(/[?#]/)[0]+'?pick='+chosen.map(num).join(',')+(q.size?'&'+q:'')
 }
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(shareUrl());$('note').textContent='选片和当前文字的链接已复制'}catch{$('note').textContent=shareUrl()}}
 $('back').onclick=()=>$('poster').close()
-function editPoster(canvas,ids){
- const defaults=['My Selection','TOMATOFISH / 2026',ids.map(num).join('  /  '),'fish.cyclox.cc/2026']
+function editPoster(canvas,ids,imgs){
+ const defaults=[styleMode==='palette'?'2026 in Colors':'My Selection','TOMATOFISH / 2026',ids.map(num).join('  /  '),'fish.cyclox.cc/2026']
  const dialog=$('poster')
  if(!$('lettering')){
  const css=document.createElement('style')
  css.textContent=`
  #poster{padding-top:calc(40px + env(safe-area-inset-top));padding-bottom:calc(16px + env(safe-area-inset-bottom))}
  #poster #back{top:calc(3px + env(safe-area-inset-top));right:8px;height:36px;width:36px}
- #poster #result{max-height:62svh;margin:4px auto 12px}
- #poster:has(details[open]) #result{max-height:39svh}
+ #poster #result{max-height:46svh;margin:4px auto 12px}
+ #poster:has(details[open]) #result{max-height:30svh}
  #lettering{max-width:520px;margin:0 auto 10px;border:1px solid #ffffff29;border-radius:15px;text-align:left;background:#222225}
  #lettering summary{cursor:pointer;padding:12px 16px;font-weight:500}
  #lettering summary span{float:right;font-size:12px;color:#bbb}
@@ -110,6 +232,11 @@ function editPoster(canvas,ids){
  const panel=document.createElement('details');panel.id='lettering'
  panel.innerHTML='<summary>编辑页眉和页脚<span>实时预览</span></summary><div class="inputs"></div><footer>留空即可隐藏对应文字<button type="button">恢复默认</button></footer>'
  $('result').after(panel)
+ const tools=document.createElement('div')
+ tools.id='printTools'
+ tools.innerHTML='<div class="options"><label>比例 <select id="ratioChoice"><option>4:5</option><option>1:1</option><option>9:16</option></select></label><label>版式 <select id="layoutChoice"><option value="auto">自动拼排</option><option value="hero">首图突出</option><option value="fit">完整显示</option><option value="palette">色卡海报</option></select></label></div><details id="sorting"><summary>调整顺序</summary><div id="thumbs"></div><div class="options"><button id="earlier">← 前移</button><button id="reverse">倒序</button><button id="later">后移 →</button></div></details><div class="options"><label>输出 <select id="resolution"><option value="0">高清</option><option value="1">超清</option></select></label><label>格式 <select id="format"><option>JPG</option><option>PNG</option></select></label></div>'
+ $('lettering').before(tools)
+
  ;['页眉 · 标题','页眉 · 署名','页脚 · 作品编号','页脚 · 网址'].forEach((label,i)=>{
  const row=document.createElement('label'),input=document.createElement('input')
  row.textContent=label;input.maxLength=limits[i];input.autocomplete='off';input.placeholder='已隐藏';input.spellcheck=false
@@ -118,7 +245,92 @@ function editPoster(canvas,ids){
  }
  const panel=$('lettering'),inputs=[...panel.querySelectorAll('input')]
  panel.open=false
- const ctx=canvas.getContext('2d')
+ const sort=$('sorting'),thumbs=$('thumbs'),layoutChoice=$('layoutChoice')
+ sort.open=false
+ sort.ontoggle=()=>{if(sort.open)panel.open=false}
+ panel.ontoggle=()=>{if(panel.open)sort.open=false}
+ $('ratioChoice').value=ratio;layoutChoice.value=styleMode
+ layoutChoice.querySelector('[value=hero]').disabled=ids.length===1
+ let active=0
+ function refresh(){
+ chosen=ids.slice();update()
+ if(overrides[2]===null)inputs[2].value=ids.map(num).join('  /  ')
+ defaults[2]=ids.map(num).join('  /  ')
+ paintGrid(canvas,ids,imgs);render()
+ }
+ function rebuild(){
+ thumbs.replaceChildren(...ids.map((id,j)=>{
+ const b=document.createElement('button')
+ b.style.backgroundImage='url('+num(id)+'s.webp)';b.textContent=num(id)
+ b.setAttribute('aria-label','选择第 '+(j+1)+' 张 '+names[id]);b.setAttribute('aria-pressed',j===active)
+ b.onclick=()=>{active=j;rebuild()};return b
+ }))
+ $('earlier').disabled=active===0;$('later').disabled=active===ids.length-1
+ $('reverse').disabled=ids.length===1
+ }
+ function move(by){
+ const next=active+by;if(next<0||next>=ids.length)return
+ for(const list of [ids,imgs])[list[active],list[next]]=[list[next],list[active]]
+ active=next;rebuild();refresh()
+ }
+ $('earlier').onclick=()=>move(-1);$('later').onclick=()=>move(1)
+ $('reverse').onclick=()=>{ids.reverse();imgs.reverse();active=ids.length-1-active;rebuild();refresh()}
+ $('ratioChoice').onchange=e=>{ratio=e.target.value;refresh()}
+ layoutChoice.onchange=e=>{styleMode=e.target.value;defaults[0]=styleMode==='palette'?'2026 in Colors':'My Selection';if(overrides[0]===null)inputs[0].value=defaults[0];refresh()}
+ rebuild()
+ const sizes={'4:5':[3600,5400],'1:1':[4000,6000],'9:16':[2970,4500]}
+ let url,epoch=0
+ const save=$('save'),note=$('note')
+ const outputSize=()=>sizes[ratio][Number($('resolution').value)]
+ function invalidate(){
+ epoch++;if(url)URL.revokeObjectURL(url);url=null
+ save.removeAttribute('href');save.textContent='生成高清图';save.setAttribute('role','button');save.tabIndex=0
+ $('result').src=canvas.toDataURL('image/jpeg',.96)
+ const w=outputSize()
+ note.textContent=w+' × '+(w*ratios[ratio]/1440)+' px · 分享链接包含当前文字'
+ }
+ $('resolution').onchange=$('format').onchange=invalidate
+ dialog.onclose=()=>{epoch++;if(url)URL.revokeObjectURL(url)}
+ save.onkeydown=e=>{if(e.key==='Enter'&&!url){e.preventDefault();save.click()}}
+ save.onclick=async e=>{
+ if(url)return
+ e.preventDefault()
+ if(save.dataset.busy==='1')return
+ save.dataset.busy='1';save.textContent='处理中…'
+ const rev=epoch,output=document.createElement('canvas'),H=ratios[ratio],w=outputSize(),factor=w/1440
+ const png=$('format').value==='PNG'
+ try{
+ output.width=w;output.height=H*factor
+ const c=output.getContext('2d')
+ if(!c)throw Error()
+ c.scale(factor,factor);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high'
+ c.fillStyle='#f7f4ee';c.fillRect(0,0,1440,H)
+ const boxes=boxesFor(imgs.map(im=>im.width/im.height),H,styleMode)
+ for(let j=0;j<ids.length;j++){
+ if(epoch!==rev)return
+ note.textContent='正在绘制 '+(j+1)+' / '+ids.length
+ const im=new Image()
+ if(styleMode!=='palette'){
+ im.src=hdSource(ids[j]);await im.decode()
+ if(epoch!==rev)return
+ }
+ drawCell(c,im,j,ids,boxes,H)
+ im.removeAttribute('src')
+ }
+ drawText(c)
+ note.textContent='正在编码 '+w+' × '+output.height+' px'
+ const blob=await new Promise(resolve=>output.toBlob(resolve,png?'image/png':'image/jpeg',.98))
+ if(epoch!==rev)return
+ if(!blob)throw Error()
+ url=URL.createObjectURL(blob)
+ save.href=url;save.download='tomatofish-2026-'+w+'x'+output.height+(png?'.png':'.jpg')
+ $('result').src=url;save.textContent='保存高清图'
+ note.textContent=w+' × '+output.height+' px · '+(blob.size/1048576).toFixed(1)+' MB · 可长按保存'
+ }catch{
+ if(epoch===rev){save.textContent='重新生成';note.textContent='高清图生成失败，请检查网络或切换至高清 JPG 后重试'}
+ }finally{output.width=output.height=1;save.dataset.busy='0'}
+ }
+ let ctx
  function line(i,x,y,max,size,font,prefix=''){
  const text=inputs[i].value.trim();if(!text)return
  ctx.textAlign=i%2?'right':'left'
@@ -127,40 +339,39 @@ function editPoster(canvas,ids){
  ctx.font=prefix+Math.max(16,fit)+'px '+font
  ctx.fillText(text,x,y,max)
  }
- function render(){
- ctx.fillStyle='#f7f4ee';ctx.fillRect(0,0,1440,190);ctx.fillRect(0,1656,1440,144)
+ function drawText(context){
+ ctx=context
+ ctx.fillStyle='#f7f4ee';ctx.fillRect(0,0,1440,190);ctx.fillRect(0,ratios[ratio]-144,1440,144)
  ctx.fillStyle='#171717'
  line(0,50,132,inputs[1].value.trim()?854:1340,105,'Georgia,serif','italic ')
  line(1,1390,119,inputs[0].value.trim()?450:1340,32,'monospace','bold ')
- line(2,50,1740,inputs[3].value.trim()?800:1340,32,'monospace')
- line(3,1390,1740,inputs[2].value.trim()?500:1340,32,'monospace')
- $('result').src=$('save').href=canvas.toDataURL('image/jpeg',.94)
- $('note').textContent='长按图片可保存 · 分享链接包含当前文字'
+ line(2,50,ratios[ratio]-60,inputs[3].value.trim()?800:1340,32,'monospace')
+ line(3,1390,ratios[ratio]-60,inputs[2].value.trim()?500:1340,32,'monospace')
  }
+ function render(){drawText(canvas.getContext('2d'));invalidate()}
  function sync(){inputs.forEach((input,i)=>input.value=overrides[i]??defaults[i]);render()}
  inputs.forEach((input,i)=>{input.oninput=()=>{overrides[i]=input.value===defaults[i]?null:input.value;render()}})
  panel.querySelector('button').onclick=()=>{overrides.fill(null);sync()}
  sync();dialog.showModal();dialog.scrollTop=0
 }
 async function poster(){
- const ids=chosen.slice();if(![3,6].includes(ids.length))return
+ const ids=chosen.slice();if(!ids.length||rendering)return
+ const rev=++revision;rendering=true;$('make').disabled=true;$('make').textContent='生成中…'
  try{
  const imgs=await Promise.all(ids.map(async i=>{let im=new Image();im.src=num(i)+'.webp';await im.decode();return im}))
- const canvas=document.createElement('canvas');canvas.width=1440;canvas.height=1800;const ctx=canvas.getContext('2d')
- ctx.fillStyle='#f7f4ee';ctx.fillRect(0,0,1440,1800)
- const boxes=ids.length===3?[[50,190,808,1420],[870,190,520,704],[870,906,520,704]]:ids.map((_,j)=>[50+j%3*450,190+Math.floor(j/3)*716,438,704])
- imgs.forEach((im,j)=>{let [x,y,w,h]=boxes[j],s=Math.max(w/im.width,h/im.height),sw=w/s,sh=h/s
- ctx.drawImage(im,(im.width-sw)*(ids[j]===12?.79:.5),(im.height-sh)*(ids[j]===13?.1:.23),sw,sh,x,y,w,h)
- ctx.fillStyle=tones[ids[j]];ctx.fillRect(50+j*1340/ids.length,1634,Math.ceil(1340/ids.length),20)})
- editPoster(canvas,ids)
+ if(rev!==revision||ids.join()!==chosen.join()||!selecting)return
+ if(ids.length===1&&styleMode==='hero')styleMode='auto'
+ const canvas=document.createElement('canvas');paintGrid(canvas,ids,imgs);editPoster(canvas,ids,imgs)
  }catch{message('图片未能载入，请重新生成')}
+ finally{rendering=false;update()}
 }
 $('make').onclick=poster
 function enter(){
+ dive()
  $('entry').style.clipPath='circle(0 at 50% 50%)';setTimeout(()=>$('entry').hidden=true,reduce?0:810)
  if(!reduce)cards.forEach((el,i)=>el.animate([{opacity:0,transform:'translate(45vw,90vh) scale(.15) rotate(-15deg)'},{opacity:1,transform:el.style.transform}],{duration:720,delay:i*45,fill:'backwards',easing:'cubic-bezier(.2,.8,.2,1)'}))
 }
 $('fish').onclick=enter
 layout('grid');update()
 const incoming=[...new Set((params.get('pick')||'').split(',').filter(t=>/^(0[1-9]|1[0-4])$/.test(t)).map(t=>Number(t)-1))]
-if([3,6].includes(incoming.length)){chosen=incoming;$('entry').hidden=true;choose(true);poster()}else if(params.has('enter')){$('entry').hidden=true;enter()}
+if(incoming.length){chosen=incoming;$('entry').hidden=true;choose(true);poster()}else if(params.has('enter')){$('entry').hidden=true;enter()}
