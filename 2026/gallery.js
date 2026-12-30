@@ -1,8 +1,9 @@
 const palette=[["#283141","#3B5D85","#575D69","#69758C","#7B8796","#9B9DA3","#C1BDC1","#D7D2D3"],["#2A1F2A","#4D384B","#5B4753","#97666A","#9A7D83","#AE9BA0","#C4BFC9","#CBAEAF"],["#202222","#453D43","#605C5F","#807984","#916F6B","#A79FA0","#D5BBB3","#DCDAD6"],["#53362B","#5F5C66","#727489","#A15F5D","#B38084","#BE6564","#D3B8B8","#DAA19F"],["#2A2523","#53564E","#6F9C93","#887968","#A18B76","#A9A298","#D6C0AC","#E1DEDD"],["#3C2930","#6B535D","#8F6B72","#8F797F","#967985","#AD9CA1","#CBB3B3","#D8D6DB"],["#1F1D22","#4D3335","#5D5D64","#777A84","#8D6B65","#9E999F","#C4B7B8","#DAD5DA"],["#272127","#473846","#635661","#8C7078","#907392","#A89CA1","#CEB5B8","#E0D8D4"],["#2C2625","#493D38","#665A58","#847C83","#89766D","#9C8778","#A49BA0","#C1B6B4"],["#272423","#4F3D35","#605650","#906B57","#A28C76","#B0ABA4","#C5BDB4","#CCCED0"],["#232733","#5A5C67","#6E758E","#7A85A3","#908273","#9B9BA6","#BEBBBD","#E4E5E8"],["#3D2E2F","#BC433B","#CA3427","#CE897A","#D4625C","#DAA0A6","#DBB4BB","#F2E0E6"],["#201E1E","#3D3C40","#636161","#677888","#758998","#8D796F","#969597","#D2D1D3"],["#161617","#3C3E43","#555657","#797B83","#7F8188","#9D9FA3","#BDBDC1","#C9C9CA"]]
 const $=s=>document.getElementById(s),num=i=>String(i+1).padStart(2,'0')
 palette.push(['#221F1E','#433D3D','#615C59','#8B776F','#A08779','#A8A39D','#D7BCAB','#E6DBD0'])
-const names=['Blue Hour','Camellia','Porcelain','Bloom','Jade','Rose Garden','Silver Edge','Violet','Dorohedoro I','Dorohedoro II','Dorohedoro III','Dorohedoro IV','Two Sailors','Night Watch','EVA']
-const tones=palette.map((p,i)=>p[[1,3,6,5,2,2,0,4,5,1,3,2,4,1,5][i]])
+palette.push(['#221A1A','#4A3836','#665959','#887671','#8F8180','#A39A9D','#C4B9B9','#D1CEDA'])
+const names=['Blue Hour','Camellia','Porcelain','Bloom','Jade','Rose Garden','Silver Edge','Violet','Dorohedoro I','Dorohedoro II','Dorohedoro III','Dorohedoro IV','Two Sailors','Night Watch','EVA','Dorohedoro I · 4_1']
+const tones=palette.map((p,i)=>p[[1,3,6,5,2,2,0,4,5,1,3,2,4,1,5,2][i]])
 const wall=$('wall'),detail=$('detail'),stage=$('stage'),big=$('big'),params=new URLSearchParams(location.search)
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches
 let mode='grid',order=names.map((n,i)=>i),chosen=[],selecting=false,current=0,timer,timeout,topZ=1
@@ -23,7 +24,7 @@ const cards=names.map((name,i)=>{
 })
 function clamp(x,a,b){return Math.min(b,Math.max(a,x))}
 // Group by the painted subject rather than the backdrop: charcoal, blue, violet, rose, vermilion and earth.
-const toneSequence=[6,13,4,12,0,10,7,5,1,3,11,2,14,8,9]
+const toneSequence=[6,13,4,12,0,10,7,5,1,3,11,2,14,8,15,9]
 function byTone(list){
  const selected=new Set(list)
  return toneSequence.filter(id=>selected.has(id))
@@ -31,7 +32,7 @@ function byTone(list){
 function layout(m){
  palettePrint.hidden=m!=='colors'||selecting
  mode=m;const W=wall.clientWidth,H=wall.clientHeight,phone=W<700,g=phone?4:7
- const rows=m==='colors'?(phone?[8,7]:[15]):phone?[3,3,3,3,3]:[5,5,5]
+ const rows=m==='colors'?(phone?[8,8]:[16]):phone?[3,3,4,3,3]:[6,5,5]
  const sorted=m==='colors'?byTone(names.map((_,i)=>i)):order
  let k=0
  rows.forEach((count,r)=>{
@@ -39,7 +40,7 @@ function layout(m){
  for(let c=0;c<count;c++){
  const i=sorted[k++],el=cards[i],loose=m==='scatter',sw=m==='colors'
  let x=c*(w+g),y=r*(h+g),ww=w,hh=h
- if(!phone&&r===2&&!sw&&i!==undefined&&sorted[12]===12){const widths=[.17,.17,.32,.17,.17];ww=widths[c]*(W+g)-g;x=widths.slice(0,c).reduce((a,b)=>a+b,0)*(W+g)}
+ if(!phone&&r===2&&!sw&&i!==undefined&&sorted[12]===12){const widths=[.17,.32,.17,.17,.17];ww=widths[c]*(W+g)-g;x=widths.slice(0,c).reduce((a,b)=>a+b,0)*(W+g)}
  if(loose){ww=Math.min(ww*1.04,h*.92);hh=h*.99;x+=(w-ww)/2+(Math.random()-.5)*w*.25;y+=(Math.random()-.5)*h*.23}
  Object.assign(el.style,{width:ww+'px',height:hh+'px',transform:'translate('+x+'px,'+y+'px) rotate('+(loose?Math.random()*20-10:0)+'deg)',touchAction:loose?'none':'manipulation',zIndex:'',border:loose?'4px solid #fff':'none'})
  el.classList.toggle('swatch',sw);el.lastChild.textContent=num(i)+(sw?'   '+tones[i]:'')
@@ -80,7 +81,7 @@ function update(){
  $('add').textContent=chosen.includes(current)?'已选 ✓':'+ 选片';$('pick').textContent='选片'+(chosen.length?' '+chosen.length:'')
 }
 function toggle(i){if(chosen.includes(i))chosen=chosen.filter(x=>x!==i);else chosen.push(i);update()}
-function choose(v){selecting=v;$('tools').hidden=v;$('chooser').hidden=!v;if(v){layout('grid');message('选 1–15 张，预览时可调整顺序')}update()}
+function choose(v){selecting=v;$('tools').hidden=v;$('chooser').hidden=!v;if(v){layout('grid');message('选 1–'+names.length+' 张，预览时可调整顺序')}update()}
 $('pick').onclick=()=>choose(true);$('cancel').onclick=()=>choose(false);$('clear').onclick=()=>{chosen=[];update()}
 let scale=1,dx=0,dy=0,points=new Map(),start,dist
 function zoom(s=1,x=0,y=0){scale=clamp(s,1,5);dx=clamp(x,-stage.clientWidth*(scale-1)/2,stage.clientWidth*(scale-1)/2);dy=clamp(y,-stage.clientHeight*(scale-1)/2,stage.clientHeight*(scale-1)/2);big.style.transform='translate('+dx+'px,'+dy+'px) scale('+scale+')'}
@@ -244,7 +245,7 @@ function drawCell(ctx,im,j,ids,boxes,W,H){
  const iw=im.naturalWidth,ih=im.naturalHeight
  const fit=styleMode==='fit'||(ids.length===1&&W>H&&iw<ih)
  const scale=(fit?Math.min:Math.max)(w/iw,h/ih)
- const focusY=[.18,.19,.21,.23,.28,.35,.2,.21,.19,.16,.25,.35,.45,.25,.23][id]
+ const focusY=[.18,.19,.21,.23,.28,.35,.2,.21,.19,.16,.25,.35,.45,.25,.23,.22][id]
  const dx=(w-iw*scale)*(fit||id!==12?.5:.79)
  const dy=fit?(h-ih*scale)/2:-clamp(ih*scale*focusY-h*.29,0,Math.max(0,ih*scale-h))
  ctx.save()
@@ -453,5 +454,5 @@ function enter(){
 }
 $('fish').onclick=enter
 layout('grid');update()
-const incoming=[...new Set((params.get('pick')||'').split(',').filter(t=>/^(0[1-9]|1[0-5])$/.test(t)).map(t=>Number(t)-1))]
+const incoming=[...new Set((params.get('pick')||'').split(',').filter(t=>/^\d{2}$/.test(t)&&Number(t)>0&&Number(t)<=names.length).map(t=>Number(t)-1))]
 if(incoming.length){chosen=incoming;$('entry').hidden=true;choose(true);poster()}else if(params.has('enter')){$('entry').hidden=true;enter()}
